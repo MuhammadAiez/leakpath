@@ -138,7 +138,7 @@ jobs:
   leakpath:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: MuhammadAiez/leakpath@v0.1.0
         with:
           fail-on: high

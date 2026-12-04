@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
-import { join, resolve } from "node:path";
+import { posix, resolve, win32 } from "node:path";
 import { parseJsonc } from "./jsonc.js";
 import type { ClientId, ServerConfig, Transport } from "./types.js";
 
@@ -24,6 +24,8 @@ export function knownLocations(opts: DiscoverOptions = {}): ConfigLocation[] {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
   const os = opts.os ?? platform();
+  // Build paths with the target OS's separator, so results do not depend on the host running the code.
+  const join = os === "win32" ? win32.join : posix.join;
 
   const appData =
     os === "win32"
