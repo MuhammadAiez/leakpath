@@ -8,6 +8,11 @@
 
 Zero dependencies · runs locally · nothing leaves your machine · MIT
 
+[![npm](https://img.shields.io/npm/v/leakpath?color=cb3837)](https://www.npmjs.com/package/leakpath)
+[![CI](https://github.com/MuhammadAiez/leakpath/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadAiez/leakpath/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
+
 <img src="docs/demo.gif" alt="leakpath scanning an MCP setup, then blocking a prompt-injection attack" width="900">
 
 </div>
