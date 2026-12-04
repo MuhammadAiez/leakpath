@@ -3,3 +3,4 @@ dist/
 *.leakpath-backup-*
 *.tgz
 .DS_Store
+launch/
