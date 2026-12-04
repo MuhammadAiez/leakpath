@@ -1,0 +1,49 @@
+{
+  "name": "leakpath",
+  "version": "0.1.0",
+  "description": "Find the paths your AI agent could leak your data through. Scans every MCP server you have installed for the lethal trifecta, then guards them at runtime. Zero dependencies.",
+  "type": "module",
+  "bin": {
+    "leakpath": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/chmod.mjs",
+    "test": "npm run build && node scripts/test.mjs",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "demo": "npm run build && node dist/src/cli.js --config demo/demo-config.json --live",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "ai-agents",
+    "prompt-injection",
+    "lethal-trifecta",
+    "data-exfiltration",
+    "claude",
+    "cursor",
+    "llm-security"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MuhammadAiez/leakpath.git"
+  },
+  "homepage": "https://github.com/MuhammadAiez/leakpath#readme",
+  "bugs": {
+    "url": "https://github.com/MuhammadAiez/leakpath/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "typescript": "^5.9.3"
+  }
+}

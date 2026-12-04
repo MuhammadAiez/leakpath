@@ -1,0 +1,5 @@
+node_modules/
+dist/
+*.leakpath-backup-*
+*.tgz
+.DS_Store

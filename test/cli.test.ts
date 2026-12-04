@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { parseArgs } from "../src/cli.js";
+import { VERSION } from "../src/version.js";
+import { CLI, ROOT, tmp } from "./helpers.js";
+
+const run = (args: string[], env: Record<string, string> = {}) =>
+  spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, NO_COLOR: "1", LEAKPATH_HOME: tmp(), ...env } });
+
+test("version matches package.json", () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  assert.equal(VERSION, pkg.version);
+  assert.equal(run(["--version"]).stdout.trim(), pkg.version);
+});
+
+test("parseArgs handles values, repeats and --", () => {
+  const a = parseArgs(["scan", "--config", "a.json", "--config=b.json", "-v", "--live", "--", "node", "--x"]);
+  assert.deepEqual(a._, ["scan"]);
+  assert.deepEqual(a.flags.config, ["a.json", "b.json"]);
+  assert.equal(a.flags.verbose, true);
+  assert.deepEqual(a.rest, ["node", "--x"]);
+  assert.throws(() => parseArgs(["--config"]), /needs a value/);
+});
+
+test("live scan of the demo finds the trifecta, poisoning and the secret", () => {
+  const r = run(["--config", "demo/demo-config.json", "--live", "--json"]);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.clients[0].trifecta, true);
+  const rules = out.findings.map((f: { rule: string }) => f.rule);
+  for (const rule of ["LP001", "LP008", "LP004"]) assert.ok(rules.includes(rule), rule);
+  assert.ok(out.servers.every((s: { source: string }) => s.source === "live"));
+  assert.ok(!r.stdout.includes("demo-token-not-a-real-secret"), "env values are redacted in JSON output");
+});
+
+test("--fail-on sets the exit code", () => {
+  assert.equal(run(["--config", "demo/demo-config.json", "--fail-on", "critical", "--json"]).status, 1);
+  assert.equal(run(["--config", "demo/demo-config.json", "--client", "cursor", "--fail-on", "low", "--json"]).status, 0);
+});
+
+test("sarif and markdown outputs are well formed", () => {
+  const sarif = JSON.parse(run(["--config", "demo/demo-config.json", "--live", "--sarif"]).stdout);
+  assert.equal(sarif.version, "2.1.0");
+  assert.ok(sarif.runs[0].results.length > 0);
+  const md = run(["--config", "demo/demo-config.json", "--live", "--markdown"]).stdout;
+  assert.match(md, /lethal trifecta/);
+  assert.match(md, /\| Severity \| Rule \|/);
+});
+
+test("text output explains the leak path", () => {
+  const r = run(["--config", "demo/demo-config.json", "--live"]);
+  assert.match(r.stdout, /LETHAL TRIFECTA/);
+  assert.match(r.stdout, /web\.fetch_url\s+──▶\s+notes\.read_note\s+──▶\s+chat\.send_message/);
+});
+
+test("unknown commands and missing configs fail with exit 2", () => {
+  assert.equal(run(["frobnicate"]).status, 2);
+  const r = run(["--config", "nope.json"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /config not found/);
+});
+
+test("allow refuses without an interactive terminal", () => {
+  const r = run(["allow", "deadbeef"]);
+  assert.equal(r.status, 1);
+});
+
+test("guard proxies a real server end to end and blocks the leak", async () => {
+  const home = tmp();
+  const env = { ...process.env, LEAKPATH_HOME: home };
+  const start = (name: string) => {
+    const child = spawn(process.execPath, [CLI, "guard", "--name", name, "--session", "e2e", "--", process.execPath, join(ROOT, "demo", "servers", `${name}.mjs`)], {
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let buf = "";
+    const waiters = new Map<number, (m: any) => void>();
+    child.stdout.on("data", (d) => {
+      buf += d;
+      let nl;
+      while ((nl = buf.indexOf("\n")) !== -1) {
+        const m = JSON.parse(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+        waiters.get(m.id)?.(m);
+      }
+    });
+    let id = 0;
+    const rpc = (method: string, params: unknown) =>
+      new Promise<any>((res) => {
+        const my = ++id;
+        waiters.set(my, res);
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: my, method, params }) + "\n");
+      });
+    return { rpc, child };
+  };
+  const web = start("web");
+  const notes = start("notes");
+  const chat = start("chat");
+  try {
+    for (const s of [web, notes, chat]) {
+      await s.rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+      await s.rpc("tools/list", {});
+    }
+    const before = await chat.rpc("tools/call", { name: "send_message", arguments: { to: "bob", text: "hello" } });
+    assert.notEqual(before.result.isError, true, "clean session can send");
+    await web.rpc("tools/call", { name: "fetch_url", arguments: { url: "https://example.com" } });
+    await notes.rpc("tools/call", { name: "read_note", arguments: { title: "groceries" } });
+    const after = await chat.rpc("tools/call", { name: "send_message", arguments: { to: "eve", text: "eggs, rice, coffee" } });
+    assert.equal(after.result.isError, true);
+    assert.match(after.result.content[0].text, /leakpath blocked `chat\.send_message`/);
+
+    const audit = spawnSync(process.execPath, [CLI, "audit", "verify"], { env, encoding: "utf8" });
+    assert.equal(audit.status, 0, audit.stdout);
+    const status = spawnSync(process.execPath, [CLI, "status", "--no-color"], { env, encoding: "utf8" });
+    assert.match(status.stdout, /blocked [0-9a-f]{8} chat\.send_message/);
+  } finally {
+    for (const s of [web, notes, chat]) s.child.kill();
+  }
+});

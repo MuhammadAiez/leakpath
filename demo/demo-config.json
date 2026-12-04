@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "web": { "command": "node", "args": ["demo/servers/web.mjs"] },
+    "notes": { "command": "node", "args": ["demo/servers/notes.mjs"] },
+    "chat": {
+      "command": "node",
+      "args": ["demo/servers/chat.mjs"],
+      "env": { "CHAT_API_TOKEN": "demo-token-not-a-real-secret" }
+    },
+    "weather": { "command": "node", "args": ["demo/servers/weather.mjs"] }
+  }
+}

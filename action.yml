@@ -1,0 +1,66 @@
+name: "leakpath"
+description: "Scan MCP server configs for lethal-trifecta leak paths, tool poisoning, plain-text secrets and unpinned packages."
+author: "MuhammadAiez"
+branding:
+  icon: "shield"
+  color: "red"
+inputs:
+  config:
+    description: "Space-separated MCP config files to scan. Default: auto-discover .mcp.json, .cursor/mcp.json, .vscode/mcp.json, .gemini/settings.json in the workspace."
+    required: false
+    default: ""
+  fail-on:
+    description: "Fail the job if any finding is at or above this severity: critical, high, medium, low. Empty never fails."
+    required: false
+    default: "high"
+  sarif:
+    description: "Upload results to GitHub code scanning (needs security-events: write)."
+    required: false
+    default: "true"
+outputs:
+  sarif-file:
+    description: "Path to the SARIF report."
+    value: ${{ steps.scan.outputs.sarif-file }}
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - name: Build leakpath
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        npm ci --no-audit --no-fund --loglevel=error
+        npm run build --silent
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        LP_CONFIG: ${{ inputs.config }}
+        LP_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        CLI="$GITHUB_ACTION_PATH/dist/src/cli.js"
+        ARGS=()
+        for f in $LP_CONFIG; do ARGS+=(--config "$f"); done
+        SARIF="$RUNNER_TEMP/leakpath.sarif"
+        echo "sarif-file=$SARIF" >> "$GITHUB_OUTPUT"
+        node "$CLI" "${ARGS[@]}" --sarif > "$SARIF"
+        node "$CLI" "${ARGS[@]}" --markdown >> "$GITHUB_STEP_SUMMARY"
+        node "$CLI" "${ARGS[@]}" --no-color
+        if [ -n "$LP_FAIL_ON" ]; then
+          node "$CLI" "${ARGS[@]}" --json --fail-on "$LP_FAIL_ON" > /dev/null || echo "LP_FAILED=1" >> "$GITHUB_ENV"
+        fi
+    - name: Upload SARIF
+      if: ${{ inputs.sarif == 'true' && always() }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: leakpath
+    - name: Enforce threshold
+      shell: bash
+      run: |
+        if [ "${LP_FAILED:-0}" = "1" ]; then
+          echo "::error::leakpath found issues at or above '${{ inputs.fail-on }}'. See the job summary."
+          exit 1
+        fi
