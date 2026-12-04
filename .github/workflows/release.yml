@@ -16,8 +16,17 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npm test
+      - name: Check tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - name: Publish to npm with provenance
-        run: npm publish --provenance --access public
+        run: |
+          if npm view "leakpath@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+            echo "leakpath@${GITHUB_REF_NAME#v} is already on npm, skipping publish"
+          elif [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::warning::NPM_TOKEN secret is not set, skipping npm publish"
+          else
+            npm publish --provenance --access public
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: GitHub release
