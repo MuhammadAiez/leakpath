@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "../src/cli.js";
@@ -68,30 +68,44 @@ test("allow refuses without an interactive terminal", () => {
   assert.equal(r.status, 1);
 });
 
-test("guard proxies a real server end to end and blocks the leak", async () => {
+test("guard proxies a real server end to end and blocks the leak", { timeout: 60_000 }, async () => {
   const home = tmp();
   const env = { ...process.env, LEAKPATH_HOME: home };
+  // Servers live in a folder with a space in its name, like C:\Program Files or a user
+  // name with a space: the guard must start them on every OS.
+  const servers = join(tmp(), "my servers");
+  cpSync(join(ROOT, "demo", "servers"), servers, { recursive: true });
   const start = (name: string) => {
-    const child = spawn(process.execPath, [CLI, "guard", "--name", name, "--session", "e2e", "--", process.execPath, join(ROOT, "demo", "servers", `${name}.mjs`)], {
+    const child = spawn(process.execPath, [CLI, "guard", "--name", name, "--session", "e2e", "--", process.execPath, join(servers, `${name}.mjs`)], {
       env,
       stdio: ["pipe", "pipe", "pipe"],
     });
     let buf = "";
-    const waiters = new Map<number, (m: any) => void>();
+    let stderr = "";
+    let exited: string | undefined;
+    const waiters = new Map<number, { res: (m: any) => void; rej: (e: Error) => void }>();
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("exit", (code) => {
+      exited = `guard for "${name}" exited with code ${code}. stderr:\n${stderr}`;
+      for (const w of waiters.values()) w.rej(new Error(exited));
+      waiters.clear();
+    });
     child.stdout.on("data", (d) => {
       buf += d;
       let nl;
       while ((nl = buf.indexOf("\n")) !== -1) {
         const m = JSON.parse(buf.slice(0, nl));
         buf = buf.slice(nl + 1);
-        waiters.get(m.id)?.(m);
+        waiters.get(m.id)?.res(m);
+        waiters.delete(m.id);
       }
     });
     let id = 0;
     const rpc = (method: string, params: unknown) =>
-      new Promise<any>((res) => {
+      new Promise<any>((res, rej) => {
+        if (exited) return rej(new Error(exited));
         const my = ++id;
-        waiters.set(my, res);
+        waiters.set(my, { res, rej });
         child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: my, method, params }) + "\n");
       });
     return { rpc, child };

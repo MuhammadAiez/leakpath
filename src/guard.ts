@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { appendAudit, digest, type AuditEvent } from "./audit.js";
 import { classifyTool, detectPoisoning, toolText } from "./classify.js";
 import { matchRule, type Policy } from "./policy.js";
 import { findSecrets } from "./secrets.js";
+import { spawnServer } from "./spawn.js";
 import { activeTaint, checkPins, getState, updateState } from "./state.js";
 import type { Capability, ClassifiedTool, ToolInfo } from "./types.js";
 
@@ -281,11 +281,9 @@ export function runProxy(opts: ProxyOptions): Promise<number> {
   const pendingCalls = new Map<string, string>(); // request id -> tool name
   const pendingLists = new Set<string>();
 
-  const child = spawn(opts.command, opts.args, {
+  const child = spawnServer(opts.command, opts.args, {
     stdio: ["pipe", "pipe", "inherit"],
     env: process.env,
-    shell: process.platform === "win32",
-    windowsHide: true,
   });
 
   const toClient = (msg: unknown) => process.stdout.write(JSON.stringify(msg) + "\n");

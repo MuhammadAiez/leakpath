@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnServer } from "./spawn.js";
 import type { ServerConfig, ToolInfo } from "./types.js";
 import { VERSION } from "./version.js";
 
@@ -44,11 +44,9 @@ function listToolsStdio(server: ServerConfig, timeoutMs: number): Promise<ListTo
   if (!command) return Promise.reject(new Error("no command configured"));
 
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const child = spawnServer(command, args, {
       env: { ...process.env, ...server.env },
       stdio: ["pipe", "pipe", "pipe"],
-      shell: process.platform === "win32",
-      windowsHide: true,
     });
 
     let buf = "";
