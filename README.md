@@ -4,12 +4,15 @@
 
 **Find the paths your AI agent could leak your data through, then close them.**
 
-`npx leakpath` scans every MCP server you have installed (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI) for the *lethal trifecta*, and `leakpath wrap` puts a runtime guard in front of them that stops the leak as it happens.
+`npx leakpath` scans every MCP server you have installed (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI) for the *lethal trifecta*. `npx leakpath hook install` adds a guard to Claude Code that pauses the leak as it happens, and `leakpath wrap` does the same for the other clients.
 
 Zero dependencies · runs locally · nothing leaves your machine · MIT
 
+**[Try it in your browser →](https://muhammadaiez.github.io/leakpath/)** paste an MCP config, get your grade. Nothing is uploaded.
+
 [![npm](https://img.shields.io/npm/v/leakpath?color=cb3837)](https://www.npmjs.com/package/leakpath)
 [![CI](https://github.com/MuhammadAiez/leakpath/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadAiez/leakpath/actions/workflows/ci.yml)
+[![playground](https://img.shields.io/badge/playground-try%20in%20browser-d55fde)](https://muhammadaiez.github.io/leakpath/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
 
@@ -30,13 +33,16 @@ leakpath looks at the combination.
 ## Quick start
 
 ```bash
-npx leakpath            # offline scan of every MCP config on this machine
-npx leakpath --live     # also start each server and read its real tool list
-npx leakpath wrap       # show how the runtime guard would be added (dry run)
-npx leakpath wrap --write   # add it; restart your MCP client afterwards
+npx leakpath                      # offline scan of every MCP config on this machine
+npx leakpath --live               # also start each server and read its real tool list
+npx leakpath --card               # your grade (A-F) as a shareable card
+npx leakpath hook install --write # Claude Code: guard every MCP tool call
+npx leakpath wrap --write         # other clients: put the guard in front of each server
 ```
 
-Requires Node 20+. `npx leakpath unwrap --write` undoes the wrap; backups of every edited config are kept next to the original.
+Requires Node 20+. Without `--write`, `hook install` and `wrap` only show what they would change. `hook uninstall --write` and `unwrap --write` undo them; a backup of every edited file is kept next to the original.
+
+No Node handy, or want to check a friend's config? The [playground](https://muhammadaiez.github.io/leakpath/) runs the same scanner in your browser. Its Content-Security-Policy forbids network requests, so the config you paste stays in the tab.
 
 <img src="docs/scan.png" alt="leakpath scan output" width="900">
 
@@ -63,7 +69,43 @@ Full descriptions in [docs/rules.md](docs/rules.md).
 
 **Output formats.** `--json`, `--sarif` (GitHub code scanning), `--markdown` (PR comments), and `--fail-on high` for CI.
 
-## The runtime guard
+**Your grade.** Every scan ends with a grade: **A** no findings, **B** only medium findings, **C** high findings, **D** leak paths open, **F** ten or more leak paths. `npx leakpath --card` turns it into a link to a share card (an image you can download or post):
+
+<img src="docs/card.png" alt="leakpath share card: grade F, 27 leak paths across 4 MCP servers" width="600">
+
+The card link holds counts and public server types (`github`, `slack`, or `custom` for anything not in the catalog). No server names, paths, URLs or secrets. The data sits after the `#`, so it never reaches a web server.
+
+## Claude Code: the hook guard
+
+Claude Code runs a [hook](https://code.claude.com/docs/en/hooks) before and after every tool call. `npx leakpath hook install --write` adds leakpath there:
+
+```bash
+npx leakpath hook install           # dry run: show the change to ~/.claude/settings.json
+npx leakpath hook install --write   # apply it (keeps your other hooks)
+npx leakpath hook install --project --write   # only for this project (.claude/settings.json)
+```
+
+From then on, every `mcp__*` tool call in every session goes through the same taint tracking as the runtime guard below, with no change to your MCP configs. It covers remote (HTTP) servers too. Claude Code can read your files on its own, so the hook counts every session as holding private data: once an untrusted tool has run (a web fetch, a GitHub issue, an inbound email), the next call that can send data out is **paused**, and Claude Code asks you:
+
+```
+leakpath paused chat.send_message (it can send data out): this session read untrusted
+content (web.fetch_url) and private data (Claude Code can read your files). Approve only
+if you asked Claude to send this.
+```
+
+Approve it if you asked for it; deny it if you did not. Calls that carry a credential, match a `deny` rule or hit a poisoned tool are refused outright. Everything lands in the same audit log. Tune it in the policy file:
+
+```jsonc
+"claudeCode": {
+  "decision": "ask",        // "deny": refuse instead of asking
+  "assumePrivate": true,    // false: only count private data that came from an MCP tool
+  "guardWebFetch": false    // true: also guard Claude Code's own WebFetch tool
+}
+```
+
+If the hook itself ever fails, it lets the call through and prints a warning, so a leakpath bug cannot lock you out of your tools.
+
+## The runtime guard (any MCP client)
 
 The scanner tells you a leak *could* happen. The guard stops it when it *does*.
 
@@ -76,7 +118,7 @@ The scanner tells you a leak *could* happen. The guard stops it when it *does*.
 to
 
 ```json
-"notes": { "command": "npx", "args": ["-y", "leakpath@0.1.0", "guard", "--name", "notes", "--session", "claude-desktop", "--", "node", "notes-server.js"] }
+"notes": { "command": "npx", "args": ["-y", "leakpath@0.2.0", "guard", "--name", "notes", "--session", "claude-desktop", "--", "node", "notes-server.js"] }
 ```
 
 Each guard is a transparent JSON-RPC proxy for one server. The guards of one client share a **session taint state**, so the guard in front of `chat` knows what the guard in front of `web` has seen:
@@ -139,7 +181,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: MuhammadAiez/leakpath@v0.1.0
+      - uses: MuhammadAiez/leakpath@v0.2.0
         with:
           fail-on: high
 ```
@@ -161,13 +203,14 @@ node demo/attack.mjs                                         # the attack, ungua
 
 - **Classification is heuristic.** Tool names, schemas, annotations and descriptions are strong signals but not proof. `--verbose` shows the reason for every capability, and policy `caps` overrides fix any misclassification. Please [open an issue](https://github.com/MuhammadAiez/leakpath/issues) with the tool definition when you find one.
 - **Taint is coarse.** It is per client session (a time window), not per byte. Two windows of the same client share taint. That errs toward blocking; approvals and allow rules handle the false positives.
-- **The guard covers stdio servers.** Remote HTTP/SSE servers are scanned but cannot be wrapped yet.
+- **`wrap` covers stdio servers.** Remote HTTP/SSE servers are scanned, but outside Claude Code they cannot be guarded yet. In Claude Code the hook covers every MCP server, remote ones included.
+- **The hook asks; you decide.** If you approve every prompt without reading it, the hook cannot help. Set `"decision": "deny"` if you would rather it refuse.
 - **It cannot stop a model from misusing a single tool's legitimate output inside that tool** (e.g. a browser tool navigating to an attacker URL as its first action). It shrinks the attack surface; it does not make prompt injection solved.
 - **Pattern-based poisoning detection** catches the published attack styles, not every possible phrasing.
 
 ## How is this different from other MCP scanners?
 
-There are good scanners that review servers one at a time. leakpath's focus is the **combination**: the paths that exist only because several servers sit in one client, and a guard that tracks taint **across** those servers at runtime. It runs fully offline by default, sends nothing to any API, and has zero runtime dependencies (about 3,400 lines of TypeScript you can read in an afternoon).
+There are good scanners that review servers one at a time. leakpath's focus is the **combination**: the paths that exist only because several servers sit in one client, and a guard that tracks taint **across** those servers at runtime. It runs fully offline by default, sends nothing to any API, and has zero runtime dependencies (about 4,000 lines of TypeScript you can read in an afternoon).
 
 ## Development
 

@@ -23,3 +23,16 @@ jobs:
       - run: npm test
       - name: Demo scan
         run: node dist/src/cli.js --config demo/demo-config.json --live --no-color
+  playground:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Playground bundle is up to date
+        run: |
+          npm run build:web
+          git diff --exit-code -- docs/assets/leakpath.js || (echo "::error::docs/assets/leakpath.js is stale. Run npm run build:web and commit it." && exit 1)

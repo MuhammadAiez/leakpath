@@ -3,9 +3,11 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { scan } from "./analyze.js";
 import { readAudit, verifyAudit, auditPath } from "./audit.js";
+import { cardData, cardUrl, GRADE_TEXT } from "./card.js";
 import { c, setColor } from "./color.js";
 import { discover, loadExplicit, type DiscoveredConfig } from "./discover.js";
 import { runProxy } from "./guard.js";
+import { applyHookPlan, defaultHookCommand, hookInstalledFor, hookPost, hookPre, planHook, settingsPath, type HookInput, type HookScope } from "./hook.js";
 import { EXAMPLE_POLICY, loadPolicy, policyPath } from "./policy.js";
 import { renderJson, renderMarkdown, renderSarif, renderText, tildify } from "./report.js";
 import { activeTaint, getState, listSessions, pinPath, resetSession, updateState } from "./state.js";
@@ -20,6 +22,8 @@ ${c.bold("Usage")}
   leakpath wrap [--write]            Put the runtime guard in front of each stdio server
   leakpath unwrap [--write]          Remove the guard again
   leakpath guard --name <n> -- <cmd> Run one MCP server behind the guard (used by wrap)
+  leakpath hook install [--write]    Guard every MCP tool in Claude Code with its own hooks
+  leakpath hook uninstall [--write]  Remove those hooks again
   leakpath status                    Show session taint and calls waiting for approval
   leakpath allow <id>                Approve one blocked call (interactive)
   leakpath reset [--session <s>]     Clear session taint
@@ -32,6 +36,7 @@ ${c.bold("Scan options")}
   --config <file>        Scan this config file instead of auto-discovery (repeatable)
   --client <id>          Only scan one client: claude-desktop, claude-code, cursor, vscode, windsurf, gemini-cli
   --json | --sarif | --markdown   Machine-readable output
+  --card                 Print a link to a shareable image of your grade (no names or secrets in it)
   --fail-on <severity>   Exit 1 if any finding is at or above: critical, high, medium, low
   --timeout <seconds>    Per-server timeout for --live (default 20)
   -v, --verbose          Show every tool, the reason for each capability, and info findings
@@ -40,6 +45,12 @@ ${c.bold("Scan options")}
 ${c.bold("Wrap options")}
   --write                Apply changes (default is a dry run); backups are written next to each file
   --only <a,b>           Only these server names
+
+${c.bold("Hook options")} (Claude Code)
+  --write                Apply changes (default is a dry run); a backup is kept next to the file
+  --project | --local    Install in .claude/settings.json or .claude/settings.local.json of this folder
+                         instead of ~/.claude/settings.json
+  --policy <file>        Policy file for the hook (default ~/.leakpath/policy.json)
 
 ${c.bold("Guard options")}
   --name <n>             Server name used in logs and policy rules
@@ -114,6 +125,10 @@ async function cmdScan(a: Args): Promise<number> {
   const live = a.flags.live === true;
   const timeout = Number(str(a.flags.timeout) ?? 20) * 1000;
   const configs = loadConfigs(a);
+  // Claude Code servers are guarded by the hook when it is installed (it covers remote servers too).
+  if (!a.flags.config && hookInstalledFor()) {
+    for (const cfg of configs) if (cfg.location.client === "claude-code") for (const s of cfg.servers) s.guarded = true;
+  }
   const interactive = format === "text" && process.stderr.isTTY;
 
   let done = 0;
@@ -127,6 +142,14 @@ async function cmdScan(a: Args): Promise<number> {
     },
   });
   if (interactive && live) process.stderr.write("\r\x1b[K");
+
+  if (a.flags.card === true) {
+    const d = cardData(result);
+    console.log(`${c.bold("leakpath")} grade ${c.bold(d.g)} ${c.gray(`(${GRADE_TEXT[d.g]})`)}: ${d.p} leak path${d.p === 1 ? "" : "s"} across ${d.s} MCP server${d.s === 1 ? "" : "s"}.\n`);
+    console.log(`Your share card (open it, download the PNG, post it):\n\n  ${c.cyan(cardUrl(d))}\n`);
+    console.log(c.gray("The link holds only counts and public server types such as \"github\" or \"custom\": no server names, paths, URLs or secrets.\nThe data sits after the # in the link, so browsers never send it to any server."));
+    return 0;
+  }
 
   const out =
     format === "json" ? renderJson(result) : format === "sarif" ? renderSarif(result) : format === "markdown" ? renderMarkdown(result) : renderText(result, { verbose: a.flags.verbose === true, live });
@@ -173,6 +196,63 @@ function cmdWrap(a: Args, mode: "wrap" | "unwrap"): number {
   console.log(`${c.green("✓")} Updated ${plan.files.size} file${plan.files.size === 1 ? "" : "s"}. Backups:`);
   for (const b of backups) console.log(`  ${c.gray(tildify(b))}`);
   console.log(`Restart your MCP clients to pick up the change.${mode === "wrap" ? ` Undo with ${c.cyan("leakpath unwrap --write")}.` : ""}`);
+  return 0;
+}
+
+function readStdin(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (d) => (data += d));
+    process.stdin.on("end", () => resolve(data));
+    process.stdin.on("error", reject);
+  });
+}
+
+async function cmdHook(a: Args): Promise<number> {
+  const sub = a._[1];
+  if (sub === "pre" || sub === "post") {
+    // Called by Claude Code. Fail open: a broken hook must never break the user's session.
+    try {
+      const input = JSON.parse((await readStdin()) || "{}") as HookInput;
+      const policy = loadPolicy(str(a.flags.policy));
+      if (sub === "pre") {
+        const out = hookPre(input, { policy });
+        if (out) process.stdout.write(JSON.stringify(out) + "\n");
+      } else hookPost(input, { policy });
+    } catch (e) {
+      process.stderr.write(`[leakpath] hook ${sub} failed open: ${(e as Error).message}\n`);
+    }
+    return 0;
+  }
+  if (sub !== "install" && sub !== "uninstall") throw new Error("usage: leakpath hook install|uninstall [--write] [--project|--local]");
+
+  const scope: HookScope = a.flags.project === true ? "project" : a.flags.local === true ? "local" : "user";
+  const command = str(a.flags["guard-command"]) ?? defaultHookCommand();
+  const plan = planHook(sub, settingsPath(scope), command);
+  const write = a.flags.write === true;
+  console.log(`${c.bold(`Claude Code hooks (${sub})`)} ${c.gray(tildify(plan.path))}`);
+  if (!plan.changed) {
+    console.log(c.gray(sub === "install" ? "  already installed; nothing to change." : "  no leakpath hooks found; nothing to change."));
+    return 0;
+  }
+  if (sub === "install") {
+    console.log(`  ${c.green("+")} PreToolUse  ${c.gray("mcp__.*|WebFetch")}             → ${command} hook pre`);
+    console.log(`  ${c.green("+")} PostToolUse ${c.gray("mcp__.*|WebFetch|WebSearch")}   → ${command} hook post`);
+  } else console.log(`  ${c.red("-")} leakpath PreToolUse and PostToolUse hooks`);
+  if (!write) {
+    console.log(c.gray(`\nDry run. Re-run with --write to apply${plan.before !== undefined ? " (a backup of the file is kept)" : ""}.`));
+    return 0;
+  }
+  const backup = applyHookPlan(plan);
+  console.log(`\n${c.green("✓")} ${sub === "install" ? "installed" : "removed"}${backup ? c.gray(`  backup: ${tildify(backup)}`) : ""}`);
+  if (sub === "install") {
+    console.log(
+      `\nEvery MCP tool call in Claude Code now passes through leakpath. When a call could leak data\n` +
+        `(untrusted content was read and the tool can send data out), Claude Code asks you first.\n` +
+        `Restart Claude Code, or run /hooks in it, to load the hooks.`,
+    );
+  }
   return 0;
 }
 
@@ -327,6 +407,8 @@ export async function main(argv: string[]): Promise<number> {
       return cmdWrap(a, "unwrap");
     case "guard":
       return cmdGuard(a);
+    case "hook":
+      return cmdHook(a);
     case "status":
       return cmdStatus();
     case "allow":

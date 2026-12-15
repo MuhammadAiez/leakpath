@@ -1,0 +1,4 @@
+JetBrains Mono — Copyright 2020 JetBrains s.r.o. https://github.com/JetBrains/JetBrainsMono
+Subsetted to Latin for this page. Licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0); upstream releases are also available
+under the SIL Open Font License 1.1.

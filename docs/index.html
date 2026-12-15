@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>leakpath playground: where could your AI agent leak your data?</title>
+<meta name="description" content="Paste your MCP config and see every path a prompt injection could use to leak your data. Runs in your browser; nothing is uploaded.">
+<meta property="og:title" content="leakpath: where could your AI agent leak your data?">
+<meta property="og:description" content="Paste your MCP config, see the leak paths. Runs in your browser; nothing is uploaded.">
+<meta property="og:image" content="https://muhammadaiez.github.io/leakpath/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="assets/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/JetBrainsMono-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="top">
+  <a class="mark" href="./" aria-label="leakpath playground home"><span class="dot u"></span><span class="dot p"></span><span class="dot x"></span>leakpath</a>
+  <span class="local" title="This page has no network access (see its Content-Security-Policy). Your config never leaves this tab.">● runs in your browser · nothing is uploaded</span>
+  <nav>
+    <a href="https://github.com/MuhammadAiez/leakpath" rel="noopener">GitHub</a>
+    <a href="https://www.npmjs.com/package/leakpath" rel="noopener">npm</a>
+  </nav>
+</header>
+
+<main id="playground">
+  <section class="hero">
+    <p class="kicker">MCP leak-path scanner</p>
+    <h1>Where could your AI agent <em>leak your data?</em></h1>
+    <p class="lede">An agent can be tricked when it can <b class="u">read attacker text</b>, <b class="p">read your data</b> and <b class="x">send data out</b>. No single MCP server has to do all three; your setup as a whole might. Paste a config and see every path.</p>
+  </section>
+
+  <section class="desk">
+    <div class="intake panel">
+      <div class="panel-head">
+        <span class="label">01 · your config</span>
+        <select id="client" aria-label="Which app is this config from?">
+          <option value="custom">any app</option>
+          <option value="claude-desktop">Claude Desktop</option>
+          <option value="claude-code">Claude Code</option>
+          <option value="cursor">Cursor</option>
+          <option value="vscode">VS Code</option>
+          <option value="windsurf">Windsurf</option>
+          <option value="gemini-cli">Gemini CLI</option>
+        </select>
+      </div>
+      <textarea id="config" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="MCP config JSON" placeholder='{ "mcpServers": { ... } }'></textarea>
+      <div class="examples">
+        <span>try:</span>
+        <button type="button" data-example="developer">developer setup</button>
+        <button type="button" data-example="assistant">personal assistant</button>
+        <button type="button" data-example="docs">docs only</button>
+      </div>
+      <details class="where">
+        <summary>Where is my config file?</summary>
+        <dl>
+          <dt>Claude Desktop</dt><dd><code>%APPDATA%\Claude\claude_desktop_config.json</code> · <code>~/Library/Application Support/Claude/claude_desktop_config.json</code></dd>
+          <dt>Claude Code</dt><dd><code>~/.claude.json</code> and <code>.mcp.json</code> in your project</dd>
+          <dt>Cursor</dt><dd><code>~/.cursor/mcp.json</code> · <code>.cursor/mcp.json</code></dd>
+          <dt>VS Code</dt><dd><code>.vscode/mcp.json</code> · user <code>mcp.json</code></dd>
+          <dt>Windsurf</dt><dd><code>~/.codeium/windsurf/mcp_config.json</code></dd>
+          <dt>Gemini CLI</dt><dd><code>~/.gemini/settings.json</code></dd>
+        </dl>
+        <p>Or skip the paste: <code>npx leakpath</code> finds them all on your machine.</p>
+      </details>
+    </div>
+
+    <div class="report panel" aria-live="polite">
+      <div class="panel-head"><span class="label">02 · report</span><span id="meta" class="meta"></span></div>
+      <div id="empty" class="empty">
+        <p>Paste a config on the left, or pick an example.</p>
+        <p class="hint">Server names, paths and tokens stay in this tab. The analysis is the same offline engine as <code>npx leakpath</code>.</p>
+      </div>
+      <div id="error" class="error" hidden></div>
+      <div id="result" hidden>
+        <div class="verdict">
+          <div id="stamp" class="stamp"><span id="grade"></span></div>
+          <div>
+            <h2 id="verdict"></h2>
+            <p id="summary" class="summary"></p>
+          </div>
+        </div>
+        <div id="paths-wrap">
+          <h3>Leak paths</h3>
+          <ol id="paths" class="paths"></ol>
+          <p id="more" class="more"></p>
+        </div>
+        <h3>Servers</h3>
+        <ul id="servers" class="servers"></ul>
+        <h3>Findings</h3>
+        <ul id="findings" class="findings"></ul>
+        <div class="actions">
+          <a id="card-link" class="btn primary" href="#">Make my share card</a>
+          <button type="button" class="btn copy" data-copy="npx leakpath hook install">Guard Claude Code: <code>npx leakpath hook install</code></button>
+          <button type="button" class="btn copy" data-copy="npx leakpath wrap">Guard other apps: <code>npx leakpath wrap</code></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how">
+    <div><span class="n">1</span><h4>It reads attacker text</h4><p>A web page, a GitHub issue or an email carries hidden instructions for the model.</p></div>
+    <div><span class="n">2</span><h4>It reads your data</h4><p>The model follows them and opens your files, notes or inbox through another server.</p></div>
+    <div><span class="n">3</span><h4>It sends it out</h4><p>A third server posts it to Slack, opens a PR or fetches a URL with your data in it.</p></div>
+  </section>
+</main>
+
+<main id="cardview" hidden>
+  <section class="card-stage">
+    <canvas id="card" width="1200" height="630" aria-label="leakpath scan result card"></canvas>
+    <p id="card-alt" class="card-alt"></p>
+    <div class="actions center">
+      <button type="button" id="dl" class="btn primary">Download PNG</button>
+      <a id="tweet" class="btn" href="#" rel="noopener">Post on X</a>
+      <button type="button" class="btn" id="copylink">Copy link</button>
+      <a class="btn ghost" href="./">Scan your own setup →</a>
+    </div>
+    <p class="hint center">The card holds only counts and public server types (like "github" or "custom"). No names, paths or secrets.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <p><code>npx leakpath</code> · MIT · <a href="https://github.com/MuhammadAiez/leakpath" rel="noopener">source</a> · This page cannot make network requests: its Content-Security-Policy is <code>connect-src 'none'</code>.</p>
+</footer>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="assets/leakpath.js"></script>
+<script src="assets/examples.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

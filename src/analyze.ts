@@ -230,8 +230,10 @@ function trifectaFindings(client: ClientId, configPath: string, reports: ServerR
       `${ex.private.server}.${ex.private.tool} reads private data → ` +
       `${ex.exfil.server}.${ex.exfil.tool} sends it out.`,
     fix: allExfilGuarded
-      ? "Keep `leakpath guard` in front of these servers; review blocked calls with `leakpath audit`."
-      : "Run `leakpath wrap` to put the guard in front of these servers, or split them across separate clients/profiles so no single agent holds all three capabilities.",
+      ? "Keep the leakpath guard in place; review blocked calls with `leakpath audit`."
+      : client === "claude-code"
+        ? "Run `npx leakpath hook install` to guard every MCP tool in Claude Code, or split these servers across projects so no single session holds all three capabilities."
+        : "Run `npx leakpath wrap` to put the guard in front of these servers, or split them across separate clients/profiles so no single agent holds all three capabilities.",
     client,
     configPath,
   });
@@ -373,7 +375,7 @@ export function configFindings(servers: ServerConfig[]): Finding[] {
         severity: "medium",
         title: `"${s.name}" runs an unpinned package (${unpinned})`,
         detail: "Every launch fetches whatever version is latest. A compromised or sold package changes your agent's tools silently (a \"rug pull\").",
-        fix: `Pin an exact version, e.g. ${unpinned}@1.2.3 (npx), ${unpinned}==1.2.3 (uvx) or an image digest (docker).`,
+        fix: pinAdvice(s, unpinned),
       });
     }
 
@@ -439,6 +441,20 @@ export function configFindings(servers: ServerConfig[]): Finding[] {
     }
   }
   return out;
+}
+
+function runnerOf(s: ServerConfig): string {
+  const all = [s.command ?? "", ...s.args];
+  const dd = s.guarded ? all.indexOf("--") : -1;
+  const parts = dd === -1 ? all : all.slice(dd + 1);
+  return (parts[0] ?? "").replace(/\\/g, "/").split("/").pop()!.replace(/\.(cmd|exe)$/, "");
+}
+
+function pinAdvice(s: ServerConfig, pkg: string): string {
+  const r = runnerOf(s);
+  if (r === "docker" || r === "podman") return `Pin the image to a digest (${pkg}@sha256:…) or at least an exact version tag.`;
+  if (r === "uvx" || r === "uv") return `Pin an exact version: ${pkg}==1.2.3 (use the version you have reviewed).`;
+  return `Pin an exact version: ${pkg}@1.2.3 (use the version you have reviewed).`;
 }
 
 export function unpinnedPackage(s: ServerConfig): string | undefined {

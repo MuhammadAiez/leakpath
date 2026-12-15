@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { grade, GRADE_TEXT } from "./card.js";
 import { c, padEnd } from "./color.js";
 import type { Capability, Finding, ScanResult, Severity } from "./types.js";
 import { SEVERITY_ORDER } from "./types.js";
@@ -120,10 +121,20 @@ export function renderText(r: ScanResult, opts: TextOptions = {}): string {
     n.low ? c.cyan(`${n.low} low`) : "",
   ].filter(Boolean);
   push(`  ${parts.join(c.gray(" · "))}`);
+  if (r.servers.length) {
+    const g = grade(r);
+    const paint = g === "A" ? c.green : g === "B" ? c.cyan : g === "C" ? c.yellow : c.red;
+    push(`  ${c.bold("Grade")} ${paint(c.bold(g))} ${c.gray(`(${GRADE_TEXT[g]})`)}  ${c.gray("share it:")} ${c.cyan("npx leakpath --card")}`);
+  }
   if (!opts.live && r.servers.some((s) => !s.config.disabled && s.config.transport === "stdio")) {
     push(`  ${c.gray("Offline scan from known-server data. Add")} ${c.cyan("--live")} ${c.gray("to start each server and read its real tool list.")}`);
   }
-  if (r.clients.some((cl) => cl.trifecta) && r.servers.some((s) => !s.config.guarded && s.config.transport === "stdio")) {
+  const exposed = r.clients.filter((cl) => cl.trifecta).map((cl) => cl.client);
+  const unguarded = (client: string) => r.servers.some((s) => s.config.client === client && !s.config.guarded && !s.config.disabled);
+  if (exposed.includes("claude-code") && unguarded("claude-code")) {
+    push(`  ${c.bold("Next:")} ${c.cyan("npx leakpath hook install")} ${c.gray("guards every MCP tool in Claude Code, remote servers included (dry run first).")}`);
+  }
+  if (exposed.some((cl) => cl !== "claude-code") && r.servers.some((s) => s.config.client !== "claude-code" && !s.config.guarded && s.config.transport === "stdio")) {
     push(`  ${c.bold("Next:")} ${c.cyan("npx leakpath wrap")} ${c.gray("puts a runtime guard in front of each server (dry run first, backups kept).")}`);
   }
   return L.join("\n");

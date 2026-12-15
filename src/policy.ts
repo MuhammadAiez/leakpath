@@ -41,6 +41,17 @@ export interface Policy {
   /** Log full (secret-redacted) arguments instead of a digest. */
   logArgs: boolean;
   rules: ToolRule[];
+  /** Claude Code hook mode (`leakpath hook install`). */
+  claudeCode: ClaudeCodePolicy;
+}
+
+export interface ClaudeCodePolicy {
+  /** "ask": Claude Code asks you to approve the call. "deny": the call is refused and Claude is told why. */
+  decision: "ask" | "deny";
+  /** Claude Code can always read your files, so treat every session as already holding private data. */
+  assumePrivate: boolean;
+  /** Also check WebFetch, which can send data out in a URL. Off by default: it fires on every docs lookup once tainted. */
+  guardWebFetch: boolean;
 }
 
 export const DEFAULT_POLICY: Policy = {
@@ -53,6 +64,7 @@ export const DEFAULT_POLICY: Policy = {
   taintTtlMinutes: 30,
   logArgs: false,
   rules: [],
+  claudeCode: { decision: "ask", assumePrivate: true, guardWebFetch: false },
 };
 
 export function policyPath(): string {
@@ -103,6 +115,23 @@ export function validatePolicy(raw: unknown): Policy {
     taintTtlMinutes: (ttl as number | undefined) ?? DEFAULT_POLICY.taintTtlMinutes,
     logArgs: r.logArgs === true,
     rules,
+    claudeCode: validateClaudeCode(r.claudeCode),
+  };
+}
+
+function validateClaudeCode(raw: unknown): ClaudeCodePolicy {
+  const def = DEFAULT_POLICY.claudeCode;
+  if (raw === undefined) return { ...def };
+  if (typeof raw !== "object" || raw === null) throw new Error("policy.claudeCode must be an object");
+  const r = raw as Record<string, unknown>;
+  if (r.decision !== undefined && r.decision !== "ask" && r.decision !== "deny") throw new Error("policy.claudeCode.decision must be ask or deny");
+  for (const k of ["assumePrivate", "guardWebFetch"]) {
+    if (r[k] !== undefined && typeof r[k] !== "boolean") throw new Error(`policy.claudeCode.${k} must be true or false`);
+  }
+  return {
+    decision: (r.decision as ClaudeCodePolicy["decision"] | undefined) ?? def.decision,
+    assumePrivate: (r.assumePrivate as boolean | undefined) ?? def.assumePrivate,
+    guardWebFetch: (r.guardWebFetch as boolean | undefined) ?? def.guardWebFetch,
   };
 }
 
@@ -136,6 +165,13 @@ export const EXAMPLE_POLICY = `// leakpath guard policy — https://github.com/M
   "exec": "allow",           // set to "block" to refuse shell/code tools
   "taintTtlMinutes": 30,
   "logArgs": false,
+
+  // Claude Code hook mode (\`leakpath hook install\`).
+  "claudeCode": {
+    "decision": "ask",         // "ask": Claude Code asks you; "deny": refuse and tell Claude why
+    "assumePrivate": true,     // Claude Code can read your files, so private data is always in reach
+    "guardWebFetch": false     // also check WebFetch (can leak data in a URL); noisy for docs lookups
+  },
 
   "rules": [
     // { "server": "github", "tool": "create_issue", "action": "allow" },

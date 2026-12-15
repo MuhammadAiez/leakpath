@@ -1,7 +1,7 @@
 {
   "name": "leakpath",
-  "version": "0.1.0",
-  "description": "Find the paths your AI agent could leak your data through. Scans every MCP server you have installed for the lethal trifecta, then guards them at runtime. Zero dependencies.",
+  "version": "0.2.0",
+  "description": "Find the paths your AI agent could leak your data through, then block them. MCP lethal-trifecta scanner, runtime guard and Claude Code hook.",
   "type": "module",
   "bin": {
     "leakpath": "dist/src/cli.js"
@@ -19,19 +19,22 @@
     "test": "npm run build && node scripts/test.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "demo": "npm run build && node dist/src/cli.js --config demo/demo-config.json --live",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "npm test",
+    "build:web": "node scripts/build-web.mjs"
   },
   "keywords": [
+    "ai-agents",
+    "claude",
+    "claude-code",
+    "cursor",
+    "data-exfiltration",
+    "hooks",
+    "lethal-trifecta",
+    "llm-security",
     "mcp",
     "model-context-protocol",
-    "security",
-    "ai-agents",
     "prompt-injection",
-    "lethal-trifecta",
-    "data-exfiltration",
-    "claude",
-    "cursor",
-    "llm-security"
+    "security"
   ],
   "license": "MIT",
   "repository": {
@@ -44,6 +47,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
+    "esbuild": "^0.25.12",
     "typescript": "^5.9.3"
   }
 }

@@ -134,3 +134,15 @@ test("guard proxies a real server end to end and blocks the leak", { timeout: 60
     for (const s of [web, notes, chat]) s.child.kill();
   }
 });
+
+test("--card prints a share link holding only counts and public server types", () => {
+  const r = run(["--config", "demo/demo-config.json", "--card"]);
+  assert.equal(r.status, 0, r.stderr);
+  const m = /#card=([A-Za-z0-9_-]+)/.exec(r.stdout);
+  assert.ok(m, r.stdout);
+  const data = JSON.parse(Buffer.from(m![1]!.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
+  assert.equal(data.g, "D");
+  assert.equal(data.s, 4);
+  const raw = JSON.stringify(data);
+  for (const secret of ["notes", "chat", "weather", "demo-token", "demo-config"]) assert.ok(!raw.includes(secret), `card leaks "${secret}"`);
+});
