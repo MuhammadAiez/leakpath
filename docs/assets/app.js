@@ -221,7 +221,7 @@
     // stats line with highlighted numbers
     var segs = [[String(d.p), col], [d.p === 1 ? " leak path" : " leak paths", "#d7dce4"], ["  ·  ", "#4b5463"], [String(d.s), col], [d.s === 1 ? " MCP server" : " MCP servers", "#d7dce4"]];
     if (d.t) segs.push(["  ·  ", "#4b5463"], [String(d.t), "#ef596f"], [d.t === 1 ? " poisoned tool" : " poisoned tools", "#d7dce4"]);
-    else if (d.f[0] + d.f[1]) segs.push(["  ·  ", "#4b5463"], [String(d.f[0] + d.f[1]), col], [" serious findings", "#d7dce4"]);
+    else if (d.f[0] + d.f[1]) segs.push(["  ·  ", "#4b5463"], [String(d.f[0] + d.f[1]), col], [d.f[0] + d.f[1] === 1 ? " serious finding" : " serious findings", "#d7dce4"]);
     var size = 26;
     var total = function () { ctx.font = "700 " + size + "px " + FONT; return segs.reduce(function (n, s) { return n + ctx.measureText(s[0]).width; }, 0); };
     while (size > 16 && total() > W - X - 64) size--;
