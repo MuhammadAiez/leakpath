@@ -22,6 +22,12 @@ Zero dependencies · runs locally · nothing leaves your machine · MIT
 
 ---
 
+## Demo
+
+![leakpath demo: a terminal walkthrough of a real run](demo/demo.gif)
+
+Video version: [demo/demo.mp4](demo/demo.mp4)
+
 ## The problem in one paragraph
 
 An agent becomes exploitable when it can do three things at once: **read untrusted content** (a web page, a GitHub issue, an inbound email), **read your private data** (files, notes, a database), and **send data out** (post a message, open a PR, fetch a URL). Simon Willison calls this the [lethal trifecta](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/). Hidden text in the untrusted content tells the model to read your data and send it somewhere, and the model often complies.
