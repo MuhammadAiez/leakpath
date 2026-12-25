@@ -85,12 +85,12 @@ export function discover(opts: DiscoverOptions = {}): DiscoveredConfig[] {
   return out;
 }
 
-/** The MCP config files a project commits, relative to its root. */
+/** The MCP config files a project commits, relative to its root. Plain strings: this module is also bundled for the browser, where node:path cannot be called at load time. */
 export const PROJECT_FILES: ReadonlyArray<{ client: ClientId; file: string; shape: ConfigLocation["shape"] }> = [
   { client: "claude-code", file: ".mcp.json", shape: "mcpServers" },
-  { client: "cursor", file: join(".cursor", "mcp.json"), shape: "mcpServers" },
-  { client: "vscode", file: join(".vscode", "mcp.json"), shape: "servers" },
-  { client: "gemini-cli", file: join(".gemini", "settings.json"), shape: "mcpServers" },
+  { client: "cursor", file: ".cursor/mcp.json", shape: "mcpServers" },
+  { client: "vscode", file: ".vscode/mcp.json", shape: "servers" },
+  { client: "gemini-cli", file: ".gemini/settings.json", shape: "mcpServers" },
 ];
 
 /** Only the project's own MCP configs: what a repository badge should grade. */

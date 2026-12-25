@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-25
+
+- **Catalog: 64 entries for 61 popular MCP servers** (was 24). New: Serena, Obsidian, Chrome DevTools, Browserbase, BrowserTools, Tavily, Exa, Firecrawl, DuckDuckGo, SearXNG, MarkItDown, YouTube transcripts, arXiv, Google Maps, DeepWiki, AWS docs, Shopify dev docs, 21st.dev Magic, Discord, Todoist, Airtable, HubSpot, Figma, Zapier, MySQL, MongoDB, Redis, Qdrant, Neon, Stripe, Cloudflare, Heroku, Docker, Kubernetes, GitLab, Claude Context, Sequential Thinking, Time. The two Playwright servers, local and remote Notion and Atlassian, and the old catch-all web-search entry are now separate, with tool names checked against each server's published npm or PyPI package.
+- **`npx leakpath --badge`** grades only the repository's own MCP configs and prints a README badge.
+- The markdown report (Action job summary, PR comments) shows the grade and a copyable badge; `--json` includes `grade`; the GitHub Action has a `grade` output.
+- **Write-up**: [The lethal trifecta forms across MCP servers, not inside them](https://muhammadaiez.github.io/leakpath/why.html).
+- Issue forms for misclassified tools, new catalog servers and bugs; a 10-minute catalog guide in CONTRIBUTING.md.
+
 ## 0.2.0 — 2026-12-15
 
 - **Claude Code hook guard.** `npx leakpath hook install --write` adds leakpath as a `PreToolUse`/`PostToolUse` hook in `~/.claude/settings.json` (or `--project` / `--local`). Every `mcp__*` tool call, remote servers included, goes through session taint tracking, DLP, deny rules and poisoned-tool checks. When the trifecta forms, Claude Code asks you before the outbound call runs. Merges with your other hooks, keeps a backup, and `hook uninstall --write` removes it. New `claudeCode` policy block (`decision`, `assumePrivate`, `guardWebFetch`). The hook fails open with a warning.

@@ -1,6 +1,6 @@
 {
   "name": "leakpath",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Find the paths your AI agent could leak your data through, then block them. MCP lethal-trifecta scanner, runtime guard and Claude Code hook.",
   "type": "module",
   "bin": {

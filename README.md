@@ -34,7 +34,7 @@ An agent becomes exploitable when it can do three things at once: **read untrust
 
 The catch with MCP is that **no single server has to be dangerous.** A harmless `fetch` server plus a harmless `filesystem` server plus a harmless `slack` server, all loaded into the same client, form the trifecta together. Nobody reviews that combination, because each server was installed on a different day for a different reason.
 
-leakpath looks at the combination.
+leakpath looks at the combination. The longer version, with numbers and real incidents: [The lethal trifecta forms across MCP servers, not inside them](https://muhammadaiez.github.io/leakpath/why.html).
 
 ## Quick start
 
@@ -71,7 +71,7 @@ Each tool gets classified as **untrusted** (returns outside content), **private*
 
 Full descriptions in [docs/rules.md](docs/rules.md).
 
-**Offline vs `--live`.** By default nothing is executed: leakpath identifies about 25 popular servers (filesystem, GitHub, fetch, Slack, Gmail, Notion, Playwright, Supabase, …) from its built-in catalog and guesses the rest from their names. `--live` starts each configured server exactly as your client would, performs the MCP handshake, and classifies the real tool list. That is also when tool poisoning can be detected.
+**Offline vs `--live`.** By default nothing is executed: leakpath identifies about 60 popular servers (filesystem, GitHub, Slack, Notion, Playwright, Chrome DevTools, Supabase, Stripe, Docker, Zapier, …) from its built-in catalog, with tool names checked against each server's published package, and guesses the rest from their names. `--live` starts each configured server exactly as your client would, performs the MCP handshake, and classifies the real tool list. That is also when tool poisoning can be detected.
 
 **Output formats.** `--json`, `--sarif` (GitHub code scanning), `--markdown` (PR comments), and `--fail-on high` for CI.
 
@@ -124,7 +124,7 @@ The scanner tells you a leak *could* happen. The guard stops it when it *does*.
 to
 
 ```json
-"notes": { "command": "npx", "args": ["-y", "leakpath@0.2.0", "guard", "--name", "notes", "--session", "claude-desktop", "--", "node", "notes-server.js"] }
+"notes": { "command": "npx", "args": ["-y", "leakpath@0.3.0", "guard", "--name", "notes", "--session", "claude-desktop", "--", "node", "notes-server.js"] }
 ```
 
 Each guard is a transparent JSON-RPC proxy for one server. The guards of one client share a **session taint state**, so the guard in front of `chat` knows what the guard in front of `web` has seen:
@@ -187,12 +187,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: MuhammadAiez/leakpath@v0.2.0
+      - uses: MuhammadAiez/leakpath@v0.3.0
         with:
           fail-on: high
 ```
 
-Findings show up in the Security tab (SARIF). See [action.yml](action.yml) for inputs.
+Findings show up in the Security tab (SARIF), and each run's summary shows the grade and the findings. The grade is also an output (`steps.<id>.outputs.grade`). See [action.yml](action.yml) for inputs.
+
+### A grade badge for your README
+
+If your project commits MCP configs, show their grade:
+
+```bash
+npx leakpath --badge
+```
+
+```
+leakpath grade A (No leak paths found) for .mcp.json
+
+Add this to your README:
+
+  [![leakpath grade A](https://img.shields.io/badge/leakpath-grade%20A-2ea44f)](https://github.com/MuhammadAiez/leakpath)
+```
+
+[![leakpath grade A](https://img.shields.io/badge/leakpath-grade%20A-2ea44f)](https://github.com/MuhammadAiez/leakpath)
+
+`--badge` grades only the repository's own configs (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`), never your personal setup. The badge is a static image that holds only the letter; re-run it when your config changes.
 
 ## Try the attack yourself
 
@@ -216,7 +236,7 @@ node demo/attack.mjs                                         # the attack, ungua
 
 ## How is this different from other MCP scanners?
 
-There are good scanners that review servers one at a time. leakpath's focus is the **combination**: the paths that exist only because several servers sit in one client, and a guard that tracks taint **across** those servers at runtime. It runs fully offline by default, sends nothing to any API, and has zero runtime dependencies (about 4,000 lines of TypeScript you can read in an afternoon).
+There are good scanners that review servers one at a time. leakpath's focus is the **combination**: the paths that exist only because several servers sit in one client, and a guard that tracks taint **across** those servers at runtime. It runs fully offline by default, sends nothing to any API, and has zero runtime dependencies (about 4,500 lines of TypeScript you can read in an afternoon).
 
 ## Development
 
