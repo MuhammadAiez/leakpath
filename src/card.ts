@@ -36,6 +36,19 @@ export const GRADE_TEXT: Record<Grade, string> = {
 };
 
 export const PAGE_URL = "https://muhammadaiez.github.io/leakpath/";
+export const REPO_URL = "https://github.com/MuhammadAiez/leakpath";
+
+/** shields.io colours, green to red. */
+const BADGE_COLOR: Record<Grade, string> = { A: "2ea44f", B: "97ca00", C: "dfb317", D: "fe7d37", F: "e05d44" };
+
+/** Static shields.io badge: no request carries anything but the grade letter. */
+export function badgeUrl(g: Grade): string {
+  return `https://img.shields.io/badge/leakpath-grade%20${g}-${BADGE_COLOR[g]}`;
+}
+
+export function badgeMarkdown(g: Grade): string {
+  return `[![leakpath grade ${g}](${badgeUrl(g)})](${REPO_URL})`;
+}
 
 export function grade(r: ScanResult): Grade {
   const n = (sev: string) => r.findings.filter((f) => f.severity === sev).length;

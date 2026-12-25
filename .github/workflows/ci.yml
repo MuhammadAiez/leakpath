@@ -36,3 +36,19 @@ jobs:
         run: |
           npm run build:web
           git diff --exit-code -- docs/assets/leakpath.js || (echo "::error::docs/assets/leakpath.js is stale. Run npm run build:web and commit it." && exit 1)
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: lp
+        uses: ./
+        with:
+          config: demo/demo-config.json
+          fail-on: ""
+          sarif: "false"
+      - name: Check the grade output
+        run: |
+          echo "grade=${{ steps.lp.outputs.grade }}"
+          test "${{ steps.lp.outputs.grade }}" = "D"
+          test -s "${{ steps.lp.outputs.sarif-file }}"

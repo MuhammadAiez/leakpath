@@ -21,6 +21,9 @@ outputs:
   sarif-file:
     description: "Path to the SARIF report."
     value: ${{ steps.scan.outputs.sarif-file }}
+  grade:
+    description: "leakpath grade of the scanned configs, A (best) to F."
+    value: ${{ steps.scan.outputs.grade }}
 runs:
   using: "composite"
   steps:
@@ -46,6 +49,7 @@ runs:
         SARIF="$RUNNER_TEMP/leakpath.sarif"
         echo "sarif-file=$SARIF" >> "$GITHUB_OUTPUT"
         node "$CLI" "${ARGS[@]}" --sarif > "$SARIF"
+        node "$CLI" "${ARGS[@]}" --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log("grade="+JSON.parse(s).grade))' >> "$GITHUB_OUTPUT"
         node "$CLI" "${ARGS[@]}" --markdown >> "$GITHUB_STEP_SUMMARY"
         node "$CLI" "${ARGS[@]}" --no-color
         if [ -n "$LP_FAIL_ON" ]; then

@@ -3,9 +3,9 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { scan } from "./analyze.js";
 import { readAudit, verifyAudit, auditPath } from "./audit.js";
-import { cardData, cardUrl, GRADE_TEXT } from "./card.js";
+import { badgeMarkdown, cardData, cardUrl, grade, GRADE_TEXT } from "./card.js";
 import { c, setColor } from "./color.js";
-import { discover, loadExplicit, type DiscoveredConfig } from "./discover.js";
+import { discover, discoverProject, loadExplicit, PROJECT_FILES, type DiscoveredConfig } from "./discover.js";
 import { runProxy } from "./guard.js";
 import { applyHookPlan, defaultHookCommand, hookInstalledFor, hookPost, hookPre, planHook, settingsPath, type HookInput, type HookScope } from "./hook.js";
 import { EXAMPLE_POLICY, loadPolicy, policyPath } from "./policy.js";
@@ -37,6 +37,7 @@ ${c.bold("Scan options")}
   --client <id>          Only scan one client: claude-desktop, claude-code, cursor, vscode, windsurf, gemini-cli
   --json | --sarif | --markdown   Machine-readable output
   --card                 Print a link to a shareable image of your grade (no names or secrets in it)
+  --badge                Grade this repository's MCP configs and print a README badge
   --fail-on <severity>   Exit 1 if any finding is at or above: critical, high, medium, low
   --timeout <seconds>    Per-server timeout for --live (default 20)
   -v, --verbose          Show every tool, the reason for each capability, and info findings
@@ -124,9 +125,14 @@ async function cmdScan(a: Args): Promise<number> {
   const format = a.flags.json ? "json" : a.flags.sarif ? "sarif" : a.flags.markdown ? "markdown" : "text";
   const live = a.flags.live === true;
   const timeout = Number(str(a.flags.timeout) ?? 20) * 1000;
-  const configs = loadConfigs(a);
+  const badge = a.flags.badge === true;
+  // A badge grades the repository's own configs, never the user's personal setup.
+  const configs = badge && !a.flags.config ? discoverProject() : loadConfigs(a);
+  if (badge && configs.length === 0) {
+    throw new Error(`no project MCP config here (looked for ${PROJECT_FILES.map((p) => p.file).join(", ")}). Run this in your repository root, or pass --config <file>.`);
+  }
   // Claude Code servers are guarded by the hook when it is installed (it covers remote servers too).
-  if (!a.flags.config && hookInstalledFor()) {
+  if (!badge && !a.flags.config && hookInstalledFor()) {
     for (const cfg of configs) if (cfg.location.client === "claude-code") for (const s of cfg.servers) s.guarded = true;
   }
   const interactive = format === "text" && process.stderr.isTTY;
@@ -142,6 +148,15 @@ async function cmdScan(a: Args): Promise<number> {
     },
   });
   if (interactive && live) process.stderr.write("\r\x1b[K");
+
+  if (badge) {
+    const g = grade(result);
+    const files = result.configsFound.map((f) => (f.startsWith(process.cwd()) ? f.slice(process.cwd().length + 1) : tildify(f))).join(", ");
+    console.log(`${c.bold("leakpath")} grade ${c.bold(g)} ${c.gray(`(${GRADE_TEXT[g]})`)} for ${files}\n`);
+    console.log(`Add this to your README:\n\n  ${badgeMarkdown(g)}\n`);
+    console.log(c.gray("The badge is a static image: re-run after you change your MCP config. The leakpath GitHub Action prints the current grade in each run's summary."));
+    return 0;
+  }
 
   if (a.flags.card === true) {
     const d = cardData(result);

@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { grade, GRADE_TEXT } from "./card.js";
+import { badgeMarkdown, badgeUrl, grade, GRADE_TEXT } from "./card.js";
 import { c, padEnd } from "./color.js";
 import type { Capability, Finding, ScanResult, Severity } from "./types.js";
 import { SEVERITY_ORDER } from "./types.js";
@@ -148,7 +148,7 @@ function missing(caps: Capability[]): string[] {
 // ---------------------------------------------------------------------------
 
 export function renderJson(r: ScanResult): string {
-  return JSON.stringify(r, (key, value) => (key === "env" || key === "headers" ? redactRecord(value) : value), 2);
+  return JSON.stringify({ grade: grade(r), ...r }, (key, value) => (key === "env" || key === "headers" ? redactRecord(value) : value), 2);
 }
 
 function redactRecord(v: unknown): unknown {
@@ -162,6 +162,9 @@ export function renderMarkdown(r: ScanResult): string {
   L.push(`## leakpath report`);
   L.push("");
   L.push(`${r.servers.length} servers in ${r.configsFound.length} configs · **${n.critical} critical**, ${n.high} high, ${n.medium} medium, ${n.low} low`);
+  L.push("");
+  const g = grade(r);
+  L.push(`![leakpath grade ${g}](${badgeUrl(g)}) **Grade ${g}**: ${GRADE_TEXT[g]}`);
   L.push("");
   for (const cl of r.clients) {
     L.push(`### ${cl.client} ${cl.trifecta ? "🔴 lethal trifecta" : "🟢 no trifecta"}`);
@@ -190,7 +193,15 @@ export function renderMarkdown(r: ScanResult): string {
     L.push("| Severity | Rule | Finding | Fix |");
     L.push("|---|---|---|---|");
     for (const f of visible) L.push(`| ${f.severity} | ${f.rule} | ${esc(f.title)} | ${esc(f.fix)} |`);
+    L.push("");
   }
+  L.push("<details><summary>Show this grade in your README</summary>");
+  L.push("");
+  L.push("```markdown");
+  L.push(badgeMarkdown(g));
+  L.push("```");
+  L.push("");
+  L.push("</details>");
   return L.join("\n");
 }
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "../src/cli.js";
 import { VERSION } from "../src/version.js";
-import { CLI, ROOT, tmp } from "./helpers.js";
+import { CLI, ROOT, tmp, writeJson } from "./helpers.js";
 
 const run = (args: string[], env: Record<string, string> = {}) =>
   spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, NO_COLOR: "1", LEAKPATH_HOME: tmp(), ...env } });
@@ -145,4 +145,52 @@ test("--card prints a share link holding only counts and public server types", (
   assert.equal(data.s, 4);
   const raw = JSON.stringify(data);
   for (const secret of ["notes", "chat", "weather", "demo-token", "demo-config"]) assert.ok(!raw.includes(secret), `card leaks "${secret}"`);
+});
+
+const runIn = (cwd: string, args: string[], home: string) =>
+  spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1", LEAKPATH_HOME: tmp(), HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData") } });
+
+test("--badge grades only the repository's own MCP configs", () => {
+  const home = tmp();
+  // A personal config full of risky servers must not affect the repository's grade.
+  writeJson(join(home, ".config", "Claude", "claude_desktop_config.json"), {
+    mcpServers: { web: { command: "uvx", args: ["mcp-server-fetch"] }, gh: { command: "docker", args: ["run", "-i", "ghcr.io/github/github-mcp-server"] } },
+  });
+  const repo = tmp();
+  writeJson(join(repo, ".mcp.json"), { mcpServers: { time: { command: "uvx", args: ["mcp-server-time==2025.1.1"] } } });
+  const r = runIn(repo, ["--badge"], home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /grade A .*for \.mcp\.json/);
+  assert.ok(r.stdout.includes("[![leakpath grade A](https://img.shields.io/badge/leakpath-grade%20A-2ea44f)](https://github.com/MuhammadAiez/leakpath)"), r.stdout);
+
+  writeJson(join(repo, ".cursor", "mcp.json"), {
+    mcpServers: {
+      web: { command: "uvx", args: ["mcp-server-fetch"] },
+      notes: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/srv"] },
+      chat: { command: "npx", args: ["-y", "@modelcontextprotocol/server-slack"] },
+    },
+  });
+  const r2 = runIn(repo, ["--badge"], home);
+  assert.match(r2.stdout, /grade D .*for \.mcp\.json, \.cursor[\\/]mcp\.json/);
+  assert.ok(!r2.stdout.includes("claude_desktop_config"));
+});
+
+test("--badge without a project config says where it looked", () => {
+  const empty = tmp();
+  const r = runIn(empty, ["--badge"], empty);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /no project MCP config here.*\.mcp\.json/);
+});
+
+test("--markdown shows the grade and the README badge", () => {
+  const r = run(["--config", "demo/demo-config.json", "--markdown"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\*\*Grade D\*\*: Leak paths open/);
+  assert.ok(r.stdout.includes("img.shields.io/badge/leakpath-grade%20D-fe7d37"));
+  assert.ok(r.stdout.includes("<details><summary>Show this grade in your README</summary>"));
+});
+
+test("--json includes the grade", () => {
+  const out = JSON.parse(run(["--config", "demo/demo-config.json", "--json"]).stdout);
+  assert.equal(out.grade, "D");
 });

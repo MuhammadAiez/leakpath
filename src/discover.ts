@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
-import { posix, resolve, win32 } from "node:path";
+import { join, posix, resolve, win32 } from "node:path";
 import { parseJsonc } from "./jsonc.js";
 import type { ClientId, ServerConfig, Transport } from "./types.js";
 
@@ -80,6 +80,27 @@ export function discover(opts: DiscoverOptions = {}): DiscoveredConfig[] {
     if (loc.shape === "vscode-settings" && !res.error && res.servers.length === 0) continue;
     if (loc.shape === "claude-code-user" && !res.error && res.servers.length === 0) continue;
     if (loc.client === "gemini-cli" && !res.error && res.servers.length === 0) continue;
+    out.push(res);
+  }
+  return out;
+}
+
+/** The MCP config files a project commits, relative to its root. */
+export const PROJECT_FILES: ReadonlyArray<{ client: ClientId; file: string; shape: ConfigLocation["shape"] }> = [
+  { client: "claude-code", file: ".mcp.json", shape: "mcpServers" },
+  { client: "cursor", file: join(".cursor", "mcp.json"), shape: "mcpServers" },
+  { client: "vscode", file: join(".vscode", "mcp.json"), shape: "servers" },
+  { client: "gemini-cli", file: join(".gemini", "settings.json"), shape: "mcpServers" },
+];
+
+/** Only the project's own MCP configs: what a repository badge should grade. */
+export function discoverProject(cwd = process.cwd()): DiscoveredConfig[] {
+  const out: DiscoveredConfig[] = [];
+  for (const p of PROJECT_FILES) {
+    const location: ConfigLocation = { client: p.client, path: join(cwd, p.file), shape: p.shape };
+    if (!existsSync(location.path)) continue;
+    const res = readConfig(location, cwd);
+    if (p.client === "gemini-cli" && !res.error && res.servers.length === 0) continue;
     out.push(res);
   }
   return out;
