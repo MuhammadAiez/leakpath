@@ -1,0 +1,39 @@
+name: Misclassified tool
+description: leakpath gave a tool the wrong capabilities, or got a server wrong
+labels: [classifier]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks: these reports are the fastest way to make leakpath accurate. The tool definition is what matters most.
+        Get it with `npx leakpath --live --json` (look under `servers[].tools`), or copy it from the server's source.
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: npm/PyPI package, Docker image or URL
+      placeholder: "@acme/mcp-server or https://mcp.acme.com/mcp"
+    validations:
+      required: true
+  - type: textarea
+    id: definition
+    attributes:
+      label: Tool definition
+      description: name, description, inputSchema and annotations. Remove anything private.
+      render: json
+      value: |
+        { "name": "", "description": "", "inputSchema": {}, "annotations": {} }
+    validations:
+      required: true
+  - type: input
+    id: said
+    attributes:
+      label: leakpath said
+      placeholder: "untrusted, exfil"
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected, and why
+      placeholder: "Only private: it reads the user's own notes and never sends anything out."
+    validations:
+      required: true

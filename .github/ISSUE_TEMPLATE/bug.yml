@@ -1,0 +1,36 @@
+name: Bug
+description: Something broke
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: leakpath version
+      description: "`npx leakpath --version`"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, Node version and MCP client
+      placeholder: "Windows 11, Node 22, Claude Desktop"
+    validations:
+      required: true
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Redact paths, server names and secrets you don't want public.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected

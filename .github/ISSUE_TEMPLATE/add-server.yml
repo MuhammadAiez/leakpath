@@ -1,0 +1,31 @@
+name: Add a server to the catalog
+description: leakpath shows a popular server as "custom" or guesses from its name
+labels: [catalog, good first issue]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The catalog lets `npx leakpath` recognise a server without starting it. You can open this issue, or send the PR yourself: CONTRIBUTING.md has a 10-minute guide.
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: npm/PyPI package, Docker image or remote URL, as people put it in their MCP config
+      placeholder: "npx -y @acme/mcp-server"
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source code
+      placeholder: https://github.com/acme/mcp-server
+    validations:
+      required: true
+  - type: textarea
+    id: tools
+    attributes:
+      label: Tools that matter
+      description: The tools that read outside content, read private data, send data out, delete things or run code. One per line, with what they do.
+      placeholder: |
+        search_messages: reads the user's messages (private, and untrusted: anyone can write them)
+        send_message: posts a message (exfil)
